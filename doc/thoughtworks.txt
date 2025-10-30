@@ -1,0 +1,672 @@
+*thoughtworks.txt*  Zero-dependency note-taking for Neovim
+
+==============================================================================
+CONTENTS                                              *thoughtworks-contents*
+
+  1. Introduction .......................... |thoughtworks-introduction|
+  2. Requirements .......................... |thoughtworks-requirements|
+  3. Installation .......................... |thoughtworks-installation|
+  4. Quick Start ........................... |thoughtworks-quickstart|
+  5. Configuration ......................... |thoughtworks-configuration|
+  6. Commands .............................. |thoughtworks-commands|
+  7. Lua API ............................... |thoughtworks-api|
+  8. Note Types ............................ |thoughtworks-note-types|
+  9. Review System ......................... |thoughtworks-review-system|
+  10. Templates ............................. |thoughtworks-templates|
+  11. Hooks ................................. |thoughtworks-hooks|
+  12. License ............................... |thoughtworks-license|
+
+==============================================================================
+INTRODUCTION                                      *thoughtworks-introduction*
+
+thoughtworks.nvim is a zero-dependency note-taking plugin for Neovim that
+follows UNIX principles: it does one thing well (manage notes and metadata),
+composes with your existing tools, requires nothing, and assumes nothing
+about your workflow.
+
+Features:~
+  • Zero hard dependencies - Works out-of-the-box with |vim.ui.select()|
+  • Fully configurable - User-defined note types, templates, and workflows
+  • Composable - Integrates with your preferred picker
+  • Plain text - Standard markdown files with YAML frontmatter
+  • Minimal - Focused on core functionality
+  • Scriptable - Full Lua API exposed for automation
+
+==============================================================================
+REQUIREMENTS                                      *thoughtworks-requirements*
+
+  • Neovim 0.9+
+  • No external plugins required!
+
+Optional integrations:~
+  • Any picker plugin (Telescope, mini.picker, fzf-lua, etc.)
+  • Any completion plugin (nvim-cmp, etc.)
+
+==============================================================================
+INSTALLATION                                      *thoughtworks-installation*
+
+Using lazy.nvim: >lua
+    {
+      '68mschmitt/thoughtworks.nvim',
+      config = function()
+        require('thoughtworks').setup()
+      end
+    }
+<
+
+Using packer.nvim: >lua
+    use {
+      '68mschmitt/thoughtworks.nvim',
+      config = function()
+        require('thoughtworks').setup()
+      end
+    }
+<
+
+==============================================================================
+QUICK START                                          *thoughtworks-quickstart*
+
+No configuration needed! Just start capturing notes: >vim
+    :NoteCaptureQuick
+<
+
+The built-in UI will prompt you to:
+  1. Select a note type
+  2. Enter a title
+  3. A new note will be created with the appropriate template
+
+==============================================================================
+CONFIGURATION                                    *thoughtworks-configuration*
+
+                                                       *thoughtworks.setup()*
+thoughtworks.setup({opts})
+    Configure the plugin. All options are optional.
+
+    Parameters: ~
+      {opts} (table) Configuration options
+
+    Options: ~
+      • root_dir (string): Path to notes directory
+        Default: "~/thoughtworks"
+
+      • inbox_dir (string): Inbox directory within root_dir
+        Default: "inbox"
+
+      • templates_dir (string|nil): Custom templates directory
+        Default: nil (use plugin defaults)
+
+      • date_format (string): Date format string (see |strftime()|)
+        Default: "%Y-%m-%d"
+
+      • auto_update_modified (boolean): Auto-update modified date on save
+        Default: true
+
+      • auto_calculate_review (boolean): Auto-calculate review dates
+        Default: true
+
+      • note_types (table): Note type configurations
+        See |thoughtworks-note-types|
+
+      • review_schedule (table): Review interval schedule
+        See |thoughtworks-review-system|
+
+      • ui (table): UI customization
+        • select (function|nil): Custom picker function
+          Default: nil (use vim.ui.select)
+
+      • keymaps (table): Keymap configuration
+        • enable (boolean): Enable default keymaps
+          Default: false
+        • prefix (string): Keymap prefix
+          Default: "<leader>n"
+
+      • hooks (table): Hook functions
+        • post_create (function|nil): Called after note creation
+        • pre_process (function|nil): Called before processing
+        • post_review (function|nil): Called after review update
+        See |thoughtworks-hooks|
+
+    Example: >lua
+        require('thoughtworks').setup({
+          root_dir = vim.fn.expand("~/notes"),
+          inbox_dir = "inbox",
+          auto_update_modified = true,
+          keymaps = {
+            enable = true,
+            prefix = "<leader>n",
+          },
+        })
+<
+
+                                            *thoughtworks-picker-integration*
+Picker Integration~
+
+Telescope: >lua
+    require('thoughtworks').setup({
+      ui = {
+        select = function(items, opts, on_choice)
+          require('telescope.pickers').new({}, {
+            prompt_title = opts.prompt,
+            finder = require('telescope.finders').new_table({
+              results = items,
+              entry_maker = function(item)
+                return {
+                  value = item,
+                  display = opts.format_item(item),
+                  ordinal = opts.format_item(item)
+                }
+              end
+            }),
+            sorter = require('telescope.config').values.generic_sorter({}),
+            attach_mappings = function(bufnr, map)
+              local actions = require('telescope.actions')
+              local action_state = require('telescope.actions.state')
+              actions.select_default:replace(function()
+                local selection = action_state.get_selected_entry()
+                actions.close(bufnr)
+                on_choice(selection.value)
+              end)
+              return true
+            end
+          }):find()
+        end
+      }
+    })
+<
+
+mini.picker: >lua
+    require('thoughtworks').setup({
+      ui = {
+        select = function(items, opts, on_choice)
+          local MiniPick = require('mini.pick')
+          MiniPick.start({
+            source = {
+              items = items,
+              name = opts.prompt or "Select",
+              choose = function(item)
+                MiniPick.stop()
+                on_choice(item)
+              end,
+              show = opts.format_item or function(item) return item end
+            }
+          })
+        end
+      }
+    })
+<
+
+==============================================================================
+COMMANDS                                              *thoughtworks-commands*
+
+Note Capture~
+
+                                                     *:NoteCaptureQuick* *:NCQ*
+:NoteCaptureQuick
+:NCQ
+    Quick capture with note type selection.
+
+Metadata Management~
+
+                                                      *:NoteConfidenceSet*
+:NoteConfidenceSet {level}
+    Set confidence level (1-5) for current note.
+
+                                                      *:NoteConfidenceInc*
+:NoteConfidenceInc
+    Increment confidence level.
+
+                                                      *:NoteConfidenceDec*
+:NoteConfidenceDec
+    Decrement confidence level.
+
+                                                      *:NoteStatusSet*
+:NoteStatusSet {status}
+    Set note status. Valid values: fleeting, processing, evergreen, archived
+
+                                                      *:NoteStatusNext*
+:NoteStatusNext
+    Cycle to next status.
+
+                                                      *:NoteUpdateReview*
+:NoteUpdateReview
+    Calculate and update next review date based on confidence.
+
+Review System~
+
+                                                  *:NoteReviewQueue* *:NRQ*
+:NoteReviewQueue
+:NRQ
+    Show notes due for review.
+
+Search & Navigation~
+
+                                                      *:NoteFindAll* *:NFA*
+:NoteFindAll
+:NFA
+    Find all notes.
+
+                                                      *:NoteFindByType*
+:NoteFindByType {type}
+    Find notes by type.
+
+                                                      *:NoteFindByStatus*
+:NoteFindByStatus {status}
+    Find notes by status.
+
+                                                      *:NoteFindByConfidence*
+:NoteFindByConfidence {level}
+    Find notes by confidence level (1-5).
+
+==============================================================================
+LUA API                                                  *thoughtworks-api*
+
+thoughtworks.setup({opts})
+    Configure the plugin. See |thoughtworks-configuration|.
+
+thoughtworks.quick_capture()                     *thoughtworks.quick_capture()*
+    Start the quick capture workflow.
+
+    Example: >lua
+        require('thoughtworks').quick_capture()
+<
+
+thoughtworks.scan_notes()                          *thoughtworks.scan_notes()*
+    Scan all notes in root_dir.
+
+    Returns: ~
+      (table) List of note objects
+
+    Example: >lua
+        local notes = require('thoughtworks').scan_notes()
+        for _, note in ipairs(notes) do
+          print(note.title, note.path)
+        end
+<
+
+thoughtworks.calculate_review({confidence}, {date})
+                                              *thoughtworks.calculate_review()*
+    Calculate next review date based on confidence level.
+
+    Parameters: ~
+      {confidence} (number) Confidence level (1-5)
+      {date} (string|nil) Current date in YYYY-MM-DD format
+
+    Returns: ~
+      (string) Next review date
+      (string) Review cycle name
+
+    Example: >lua
+        local next_date, cycle = require('thoughtworks').calculate_review(3)
+        print("Next review:", next_date, "Cycle:", cycle)
+<
+
+thoughtworks.detect_type({content})               *thoughtworks.detect_type()*
+    Detect note type from content.
+
+    Parameters: ~
+      {content} (string) Note content
+
+    Returns: ~
+      (string|nil) Detected note type
+
+Module: capture                                   *thoughtworks.capture*
+
+capture.create_note({note_type}, {title})
+                                           *thoughtworks.capture.create_note()*
+    Create a new note programmatically.
+
+    Parameters: ~
+      {note_type} (string) Note type
+      {title} (string) Note title
+
+    Returns: ~
+      (string) Path to created note
+
+    Example: >lua
+        local path = require('thoughtworks.capture').create_note(
+          'concept',
+          'Understanding Mutex'
+        )
+        vim.cmd('edit ' .. path)
+<
+
+capture.quick_capture()                    *thoughtworks.capture.quick_capture()*
+    Start the quick capture workflow.
+
+Module: scanner                                   *thoughtworks.scanner*
+
+scanner.scan_notes()                         *thoughtworks.scanner.scan_notes()*
+    Scan all notes in root_dir.
+
+    Returns: ~
+      (table) List of note objects with fields:
+        • path (string): Full file path
+        • filename (string): File name
+        • title (string|nil): Note title
+        • metadata (table|nil): Parsed frontmatter
+
+scanner.filter_by_type({notes}, {note_type})
+                                         *thoughtworks.scanner.filter_by_type()*
+    Filter notes by type.
+
+    Parameters: ~
+      {notes} (table) List of notes
+      {note_type} (string) Note type
+
+    Returns: ~
+      (table) Filtered notes
+
+scanner.filter_by_status({notes}, {status})
+                                       *thoughtworks.scanner.filter_by_status()*
+    Filter notes by status.
+
+    Parameters: ~
+      {notes} (table) List of notes
+      {status} (string) Note status
+
+    Returns: ~
+      (table) Filtered notes
+
+scanner.filter_by_confidence({notes}, {confidence})
+                                   *thoughtworks.scanner.filter_by_confidence()*
+    Filter notes by confidence level.
+
+    Parameters: ~
+      {notes} (table) List of notes
+      {confidence} (number) Confidence level (1-5)
+
+    Returns: ~
+      (table) Filtered notes
+
+scanner.filter_due_reviews({notes}, {current_date})
+                                    *thoughtworks.scanner.filter_due_reviews()*
+    Filter notes due for review.
+
+    Parameters: ~
+      {notes} (table) List of notes
+      {current_date} (string|nil) Current date (defaults to today)
+
+    Returns: ~
+      (table) Notes due for review, sorted by due date
+
+Module: metadata                                 *thoughtworks.metadata*
+
+metadata.parse_frontmatter({lines})
+                                    *thoughtworks.metadata.parse_frontmatter()*
+    Parse YAML frontmatter from note lines.
+
+    Parameters: ~
+      {lines} (table) List of lines
+
+    Returns: ~
+      (table|nil) Parsed metadata
+
+metadata.update_frontmatter({bufnr}, {updates})
+                                    *thoughtworks.metadata.update_frontmatter()*
+    Update frontmatter fields in buffer.
+
+    Parameters: ~
+      {bufnr} (number) Buffer number
+      {updates} (table) Fields to update
+
+    Example: >lua
+        require('thoughtworks.metadata').update_frontmatter(0, {
+          confidence = 4,
+          status = 'evergreen'
+        })
+<
+
+metadata.get_metadata({bufnr})           *thoughtworks.metadata.get_metadata()*
+    Get metadata from buffer.
+
+    Parameters: ~
+      {bufnr} (number) Buffer number
+
+    Returns: ~
+      (table|nil) Parsed metadata
+
+Module: review                                     *thoughtworks.review*
+
+review.calculate_next_review({confidence}, {current_date})
+                                  *thoughtworks.review.calculate_next_review()*
+    Calculate next review date based on confidence.
+
+    Parameters: ~
+      {confidence} (number) Confidence level (1-5)
+      {current_date} (string|nil) Current date (defaults to today)
+
+    Returns: ~
+      (string) Next review date
+      (string) Review cycle name
+
+    Errors: ~
+      • Invalid confidence level
+      • Invalid date format
+
+Module: templates                                 *thoughtworks.templates*
+
+templates.load_and_expand({note_type}, {vars})
+                                     *thoughtworks.templates.load_and_expand()*
+    Load and expand template with variables.
+
+    Parameters: ~
+      {note_type} (string) Note type
+      {vars} (table) Template variables
+
+    Returns: ~
+      (table) Expanded template lines
+
+    Available variables: ~
+      • {{id}} - Note ID
+      • {{type}} - Note type
+      • {{title}} - Note title
+      • {{date}} - Current date
+      • {{time}} - Current time
+      • {{created}} - Creation date
+      • {{modified}} - Modified date
+      • {{status}} - Note status
+      • {{confidence}} - Confidence level
+      • {{review_cycle}} - Review cycle name
+      • {{next_review}} - Next review date
+
+Module: utils                                       *thoughtworks.utils*
+
+utils.generate_uuid()                          *thoughtworks.utils.generate_uuid()*
+    Generate a UUID.
+
+    Returns: ~
+      (string) UUID
+
+utils.slugify({text})                             *thoughtworks.utils.slugify()*
+    Convert text to slug format.
+
+    Parameters: ~
+      {text} (string) Text to slugify
+
+    Returns: ~
+      (string) Slugified text
+
+utils.filter({list}, {predicate})                   *thoughtworks.utils.filter()*
+    Filter list with predicate function.
+
+    Parameters: ~
+      {list} (table) List to filter
+      {predicate} (function) Filter function
+
+    Returns: ~
+      (table) Filtered list
+
+==============================================================================
+NOTE TYPES                                          *thoughtworks-note-types*
+
+Default note types:~
+
+  concept     Core ideas, theories, and mental models
+  practice    Hands-on exercises and problems
+  meeting     Meeting notes and standups
+  profile     People profiles and relationships
+  reference   How-tos and procedural knowledge
+  source      Book notes, articles, and external content
+  idea        Fleeting ideas and quick thoughts
+
+Custom note types:~
+
+Add or modify note types in setup: >lua
+    require('thoughtworks').setup({
+      note_types = {
+        concept = {
+          template = "concept.md",
+          defaults = {
+            review_cycle = "weekly",
+            confidence = 1,
+            status = "fleeting"
+          }
+        },
+        journal = {
+          template = "journal.md",
+          defaults = {
+            review_cycle = "none",
+            status = "archived"
+          }
+        }
+      }
+    })
+<
+
+==============================================================================
+REVIEW SYSTEM                                  *thoughtworks-review-system*
+
+The plugin includes a confidence-based spaced repetition system.
+
+Confidence Levels~
+
+  1  Just learned, weekly review
+  2  Starting to understand, weekly review
+  3  Comfortable, biweekly review
+  4  Confident, monthly review
+  5  Mastered, quarterly review
+
+Review Workflow~
+
+  1. Run |:NoteReviewQueue| to see notes due for review
+  2. Review the note content
+  3. Update confidence: |:NoteConfidenceSet| or |:NoteConfidenceInc|
+  4. Update review date: |:NoteUpdateReview|
+
+Custom Review Schedule~
+>lua
+    require('thoughtworks').setup({
+      review_schedule = {
+        [1] = { interval = 1, name = "daily" },
+        [2] = { interval = 7, name = "weekly" },
+        [3] = { interval = 14, name = "biweekly" },
+        [4] = { interval = 30, name = "monthly" },
+        [5] = { interval = 90, name = "quarterly" }
+      }
+    })
+<
+
+Note Statuses~
+
+  fleeting     Initial capture, needs processing
+  processing   Being refined and connected
+  evergreen    Mature note, ready for review
+  archived     No longer actively reviewed
+
+==============================================================================
+TEMPLATES                                          *thoughtworks-templates*
+
+Templates use simple variable substitution.
+
+Custom Templates~
+
+Use your own templates by setting templates_dir: >lua
+    require('thoughtworks').setup({
+      templates_dir = "~/.config/nvim/templates"
+    })
+<
+
+Template Format~
+>markdown
+    ---
+    id: {{id}}
+    type: {{type}}
+    created: {{date}}
+    modified: {{date}}
+    status: fleeting
+    confidence: 1
+    ---
+
+    # {{title}}
+
+    ## Overview
+
+    <!-- Your template content -->
+<
+
+Available Template Variables~
+
+  {{date}}       Today's date
+  {{time}}       Current time
+  {{title}}      Note title
+  {{type}}       Note type
+  {{id}}         Generated note ID
+  {{status}}     Note status
+  {{confidence}} Confidence level
+  {{created}}    Creation date
+  {{modified}}   Modified date
+  {{review_cycle}} Review cycle name
+  {{next_review}}  Next review date
+
+==============================================================================
+HOOKS                                                  *thoughtworks-hooks*
+
+Automate your workflow with hooks.
+
+Available Hooks~
+
+post_create({path}, {type})                  *thoughtworks.hooks.post_create*
+    Called after note creation.
+
+    Parameters: ~
+      {path} (string) Path to created note
+      {type} (string) Note type
+
+pre_process({path})                          *thoughtworks.hooks.pre_process*
+    Called before processing a note.
+
+    Parameters: ~
+      {path} (string) Path to note
+
+post_review({path}, {old_confidence}, {new_confidence})
+                                             *thoughtworks.hooks.post_review*
+    Called after review update.
+
+    Parameters: ~
+      {path} (string) Path to note
+      {old_confidence} (number) Previous confidence
+      {new_confidence} (number) New confidence
+
+Example~
+>lua
+    require('thoughtworks').setup({
+      hooks = {
+        post_create = function(path, type)
+          if type == "meeting" then
+            vim.cmd('vsplit ~/notes/guides/meetings.md')
+          end
+        end,
+
+        post_review = function(path, old_conf, new_conf)
+          print(string.format("Updated: %d -> %d", old_conf, new_conf))
+        end
+      }
+    })
+<
+
+==============================================================================
+LICENSE                                              *thoughtworks-license*
+
+MIT License
+
+vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,10 @@
+# Lua
+*.luac
+*.out
+
+# Neovim
+.luarc.json
+.nvim.lua
+
+# Testing
+.test_data/
