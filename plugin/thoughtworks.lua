@@ -290,11 +290,11 @@ local function setup_keymaps()
 
   local prefix = config.keymaps.prefix
 
-  vim.keymap.set("n", prefix .. "q", "<cmd>NCQ<cr>", { desc = "Quick capture note" })
+  vim.keymap.set("n", prefix .. "n", "<cmd>NCQ<cr>", { desc = "Quick capture note" })
   vim.keymap.set("n", prefix .. "f", "<cmd>NFA<cr>", { desc = "Find all notes" })
   vim.keymap.set("n", prefix .. "r", "<cmd>NRQ<cr>", { desc = "Review queue" })
-  vim.keymap.set("n", prefix .. "+", "<cmd>NoteConfidenceInc<cr>", { desc = "Increase confidence" })
-  vim.keymap.set("n", prefix .. "-", "<cmd>NoteConfidenceDec<cr>", { desc = "Decrease confidence" })
+  vim.keymap.set("n", prefix .. "i", "<cmd>NoteConfidenceInc<cr>", { desc = "Increase confidence" })
+  vim.keymap.set("n", prefix .. "d", "<cmd>NoteConfidenceDec<cr>", { desc = "Decrease confidence" })
 end
 
 -- Initialize plugin
